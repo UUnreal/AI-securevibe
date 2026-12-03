@@ -1,0 +1,7 @@
+# Agent instruction and config files are code. Changes need the owner's review.
+# Enable "Require review from Code Owners" in branch protection for this to bite.
+/AGENTS.md @UUnreal
+/CLAUDE.md @UUnreal
+/.claude/ @UUnreal
+/.github/ @UUnreal
+/.mcp.json @UUnreal

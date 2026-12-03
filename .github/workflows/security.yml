@@ -9,28 +9,57 @@ on:
 permissions:
   contents: read
 
+# Third-party actions are pinned to full commit SHAs (tags can be moved).
+# Dependabot (see .github/dependabot.yml) opens PRs to update the pins.
 jobs:
   gitleaks:
     name: gitleaks
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0 # scan full history, not just the last commit
-      - uses: gitleaks/gitleaks-action@v2
+          persist-credentials: false
+      - uses: gitleaks/gitleaks-action@e0c47f4f8be36e29cdc102c57e68cb5cbf0e8d1e # v3.0.0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITLEAKS_ENABLE_COMMENTS: "false" # no PR comments, so no write permission needed
+          # Repos owned by an organization also need GITLEAKS_LICENSE (free key from gitleaks.io).
+          # GITLEAKS_LICENSE: ${{ secrets.GITLEAKS_LICENSE }}
 
   semgrep:
     name: semgrep
     runs-on: ubuntu-latest
-    container:
-      image: semgrep/semgrep
+    timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - name: Static analysis
-        run: semgrep scan --config p/default --error --metrics=off
+        # Pinned version from PyPI instead of an unpinned container image.
+        run: pipx run --spec semgrep==1.188.0 semgrep scan --config p/default --error --metrics=off
+
+  # Agent instruction files are code. Invisible Unicode can hide instructions in them.
+  instruction-files:
+    name: hidden-unicode
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Fail on invisible or bidirectional Unicode
+        run: |
+          set -eu
+          # zero-width, bidi controls, BOM, and Unicode tag characters
+          pattern='[\x{200B}-\x{200F}\x{202A}-\x{202E}\x{2060}-\x{2064}\x{2066}-\x{2069}\x{FEFF}\x{E0000}-\x{E007F}]'
+          if git ls-files -z -- '*.md' '.claude' '.cursor' '.github' '.mcp.json' '*.mdc' \
+            | LC_ALL=C.UTF-8 xargs -0 -r grep -InP "$pattern"; then
+            echo "::error::Invisible Unicode found in instruction or config files"
+            exit 1
+          fi
 
   # Dependency scan: this repo has no dependencies, so it is left out here.
   # In a project with a lockfile, add OSV-Scanner or `npm audit` / `pip audit`
-  # as a third job and make it required in branch protection.
+  # as another job and make it required in branch protection.
